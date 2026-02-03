@@ -23,10 +23,12 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use App\Models\Admin\PaymentGateway as PaymentGatewayModel;
 use App\Models\CarBooking;
+use App\Models\BalanceTransaction;
 use App\Models\Vendor\VendorNotification;
 use App\Notifications\User\carBookingNotification;
 use App\Traits\PaymentGateway\Authorize;
 use App\Traits\PaymentGateway\Flutterwave;
+use App\Traits\PaymentGateway\Moyasar;
 use App\Traits\PaymentGateway\PerfectMoney;
 use App\Traits\PaymentGateway\Razorpay;
 use App\Traits\PaymentGateway\SslCommerz;
@@ -36,7 +38,7 @@ use Illuminate\Support\Facades\Notification;
 
 class PaymentGateway {
 
-    use Paypal, Gpay, CoinGate, QRPay, Tatum, Stripe, Flutterwave, SslCommerz, Razorpay, PerfectMoney, Authorize;
+    use Paypal, Gpay, CoinGate, QRPay, Tatum, Stripe, Flutterwave, SslCommerz, Razorpay, PerfectMoney, Authorize, Moyasar;
 
     protected $request_data;
     protected $output;
@@ -368,6 +370,9 @@ class PaymentGateway {
             case PaymentGatewayConst::PERFECT_MONEY:
                 return $response['PAYMENT_ID'] ?? "";
                 break;
+            case PaymentGatewayConst::MOYASAR:
+                return $response['token'] ?? "";
+                break;
             default:
                 throw new Exception("Oops! Gateway not registered in getToken method");
         }
@@ -479,7 +484,28 @@ class PaymentGateway {
             ]);
 
             if($status === PaymentGatewayConst::STATUSSUCCESS) {
+                $booking_token = $output['tempData']['data']->booking_token ?? null;
+                if($output['type'] === PaymentGatewayConst::TYPEADDMONEY && empty($booking_token)) {
+                    $balance_before = $user->balance ?? 0;
+                    $balance_after = $balance_before + $output['amount']->requested_amount;
 
+                    $user->update(['balance' => $balance_after]);
+
+                    BalanceTransaction::create([
+                        'user_id' => $user->id,
+                        'trx_id' => $trx_id,
+                        'type' => BalanceTransaction::TYPE_RECHARGE,
+                        'amount' => $output['amount']->requested_amount,
+                        'balance_before' => $balance_before,
+                        'balance_after' => $balance_after,
+                        'payment_method' => $output['gateway']->name,
+                        'description' => __('Wallet recharge') . ' - ' . $trx_id,
+                        'status' => BalanceTransaction::STATUS_SUCCESS,
+                        'details' => [
+                            'gateway' => $output['gateway']->alias,
+                        ],
+                    ]);
+                }
             }
 
             DB::commit();

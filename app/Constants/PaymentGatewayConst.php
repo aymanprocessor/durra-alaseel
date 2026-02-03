@@ -48,6 +48,7 @@ class PaymentGatewayConst {
     const RAZORPAY                  = 'razorpay';
     const PERFECT_MONEY             = 'perfect-money';
     const AUTHORIZE                 = "authorize";
+    const MOYASAR                   = 'moyasar';
 
     const SEND                      = "SEND";
     const RECEIVED                  = "RECEIVED";
@@ -94,6 +95,7 @@ class PaymentGatewayConst {
             self::RAZORPAY      => 'razorpayInit',
             self::PERFECT_MONEY => 'perfectMoneyInit',
             self::AUTHORIZE     => 'authorizeInit',
+            self::MOYASAR       => 'moyasarInit',
         ];
 
         if($alias == null) {
@@ -150,6 +152,7 @@ class PaymentGatewayConst {
             'isSslCommerz'      => self::SSLCOMMERZ,
             'isRazorpay'        => self::RAZORPAY,
             'isPerfectMoney'    => self::PERFECT_MONEY,
+            'isMoyasar'         => self::MOYASAR,
         ];
     }
 

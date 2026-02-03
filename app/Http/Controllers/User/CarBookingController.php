@@ -30,6 +30,7 @@ use App\Models\Admin\TransactionSetting;
 use App\Models\Transaction;
 use App\Models\UserWallet;
 use App\Models\Vendor\VendorNotification;
+use App\Services\BookingBalanceService;
 use App\Traits\ControlDynamicInputFields;
 use App\Traits\PaymentGateway\Authorize;
 use Illuminate\Http\RedirectResponse;
@@ -213,6 +214,10 @@ class CarBookingController extends Controller
         $temp_data = json_decode(json_encode($temp_booking->data), true);
         try {
             if ($type === 'cash') {
+                if (!auth()->check()) {
+                    return redirect()->route('user.login')->with(['error' => [__('Please login to use wallet balance.')]]);
+                }
+
                 $charges = TransactionSetting::where('slug','cash')->first();
                 $amount = $temp_data['total_rent'];
 
@@ -220,6 +225,12 @@ class CarBookingController extends Controller
                 $percent_charge_calc = (($amount / 100) * $charges->percent_charge);
 
                 $total_charge = $fixed_charge_calc + $percent_charge_calc;
+                $total_payable = $amount + $total_charge;
+
+                $balanceService = new BookingBalanceService();
+                if (!$balanceService->hasSufficientBalance(auth()->user(), $total_payable)) {
+                    return redirect()->back()->with(['error' => [__('Insufficient balance. Please recharge your account.')]]);
+                }
             }
             $booking_data = CarBooking::create([
                 'car_id' => $temp_data['car_id'],
@@ -243,6 +254,15 @@ class CarBookingController extends Controller
                 'status' => 1,
             ]);
 
+            if ($type === 'cash') {
+                try {
+                    $balanceService = new BookingBalanceService();
+                    $balanceService->deductBalanceForBooking(auth()->user(), $booking_data, $total_payable);
+                } catch (Exception $e) {
+                    $booking_data->delete();
+                    return redirect()->back()->with(['error' => [$e->getMessage()]]);
+                }
+            }
 
             $confirm_booking = CarBooking::with('cars')
                 ->where('slug', $booking_data->slug)
